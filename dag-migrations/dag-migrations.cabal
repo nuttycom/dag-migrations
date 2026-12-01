@@ -32,6 +32,7 @@ library
     Database.DagMigrations.Error
     Database.DagMigrations.Graph
     Database.DagMigrations.Migration
+    Database.DagMigrations.Plan
     Database.DagMigrations.Progress
 
   build-depends:
@@ -48,6 +49,7 @@ test-suite dag-migrations-test
   other-modules:
     Database.DagMigrations.Gen
     Database.DagMigrations.GraphSpec
+    Database.DagMigrations.PlanSpec
 
   build-depends:
     , base
