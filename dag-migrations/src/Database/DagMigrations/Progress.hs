@@ -1,4 +1,6 @@
--- | The capability through which a run reports its progress.
+-- | The capability through which a run reports its progress. A project
+-- imports "Database.DagMigrations", which re-exports everything that this
+-- module exports.
 module Database.DagMigrations.Progress
   ( Progress (..),
     ProgressEvent (..),

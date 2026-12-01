@@ -23,12 +23,13 @@ common language
   ghc-options:
     -Wall -Wcompat -Widentities -Wincomplete-record-updates
     -Wincomplete-uni-patterns -Wmissing-export-lists -Wpartial-fields
-    -Wredundant-constraints
+    -Wredundant-constraints -Wunused-packages
 
 library
   import:          language
   hs-source-dirs:  src
   exposed-modules:
+    Database.DagMigrations
     Database.DagMigrations.Adapter
     Database.DagMigrations.Error
     Database.DagMigrations.Graph

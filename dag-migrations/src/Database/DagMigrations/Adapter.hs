@@ -1,17 +1,21 @@
 -- | The capability that a database adapter provides. This module is for
 -- the authors of adapters: a project passes an t'Adapter' to the runner,
--- and never calls its fields.
+-- and never calls its fields. The module re-exports t'Fingerprint' and
+-- t'TrackingVersion', so that an adapter author needs only this import. A
+-- project imports "Database.DagMigrations" instead.
 module Database.DagMigrations.Adapter
   ( Adapter (..),
     BootstrapOutcome (..),
     AppliedRow (..),
+    Fingerprint (..),
+    TrackingVersion (..),
   )
 where
 
 import Data.Map.Strict (Map)
 import Data.Text (Text)
-import Database.DagMigrations.Migration (Fingerprint)
-import Database.DagMigrations.Progress (TrackingVersion)
+import Database.DagMigrations.Migration (Fingerprint (..))
+import Database.DagMigrations.Progress (TrackingVersion (..))
 
 -- | What 'bootstrap' did to the tracking table.
 data BootstrapOutcome

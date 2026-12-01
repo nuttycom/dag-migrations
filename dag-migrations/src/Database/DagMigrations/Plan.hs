@@ -1,6 +1,7 @@
 -- | Pure planning: which migrations a run applies or reverts, and in what
 -- order; which fingerprints it records or rejects; and the status of each
--- migration.
+-- migration. A project imports "Database.DagMigrations", which re-exports
+-- everything that this module exports.
 module Database.DagMigrations.Plan
   ( Target (..),
     PlanOptions (..),

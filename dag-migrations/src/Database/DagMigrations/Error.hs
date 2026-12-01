@@ -1,4 +1,6 @@
--- | The errors that validation, planning, and running report.
+-- | The errors that validation, planning, and running report. A project
+-- imports "Database.DagMigrations", which re-exports everything that this
+-- module exports.
 module Database.DagMigrations.Error
   ( ValidationError (..),
     PlanError (..),

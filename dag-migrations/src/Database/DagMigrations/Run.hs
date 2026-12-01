@@ -1,4 +1,6 @@
--- | Running migrations against a database through an adapter.
+-- | Running migrations against a database through an adapter. A project
+-- imports "Database.DagMigrations", which re-exports everything that this
+-- module exports.
 module Database.DagMigrations.Run
   ( Migrator (..),
     RunSettings (..),

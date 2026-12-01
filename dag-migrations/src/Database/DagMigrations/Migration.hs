@@ -1,5 +1,6 @@
 -- | Migrations, the interpreter that runs them, identifier codecs, and
--- fingerprints.
+-- fingerprints. A project imports "Database.DagMigrations", which re-exports
+-- everything that this module exports.
 module Database.DagMigrations.Migration
   ( Migration (..),
     hoistMigration,

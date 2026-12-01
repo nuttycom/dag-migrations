@@ -1,5 +1,7 @@
 -- | Validation of a registry of migrations, and the dependency graph that
--- it produces.
+-- it produces. A project imports "Database.DagMigrations", which re-exports
+-- t'MigrationGraph', 'validate', 'registeredIdentifiers', and 'linearOrder'
+-- from this module.
 module Database.DagMigrations.Graph
   ( MigrationGraph,
     validate,
