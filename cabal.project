@@ -1,0 +1,6 @@
+packages: dag-migrations
+
+tests: True
+
+package dag-migrations
+  ghc-options: -Werror
