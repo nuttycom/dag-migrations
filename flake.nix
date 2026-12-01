@@ -19,15 +19,22 @@
         hspkgs = pkgs.haskellPackages.extend (
           final: _prev: {
             dag-migrations = final.callCabal2nix "dag-migrations" ./dag-migrations { };
+            dag-migrations-conformance =
+              final.callCabal2nix "dag-migrations-conformance" ./dag-migrations-conformance
+                { };
           }
         );
       in
       {
         packages.default = hspkgs.dag-migrations;
         packages.dag-migrations = hspkgs.dag-migrations;
+        packages.dag-migrations-conformance = hspkgs.dag-migrations-conformance;
 
         devShells.default = hspkgs.shellFor {
-          packages = p: [ p.dag-migrations ];
+          packages = p: [
+            p.dag-migrations
+            p.dag-migrations-conformance
+          ];
           nativeBuildInputs = [
             pkgs.cabal-install
             pkgs.ormolu

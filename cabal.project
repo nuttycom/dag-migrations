@@ -1,6 +1,11 @@
-packages: dag-migrations
+packages:
+  dag-migrations
+  dag-migrations-conformance
 
 tests: True
 
 package dag-migrations
+  ghc-options: -Werror
+
+package dag-migrations-conformance
   ghc-options: -Werror

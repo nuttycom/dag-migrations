@@ -7,9 +7,18 @@
 - `cabal build all` builds every package; `cabal test all` runs every
   test suite. A bare `cabal test` fails, because the project root holds
   no package.
-- `nix build` builds the core package and runs its tests.
+- `nix build .#dag-migrations .#dag-migrations-conformance` builds both
+  packages and runs their tests. A bare `nix build` builds only the core.
 - `cabal.project` adds `-Werror` for local builds. The `.cabal` files do
   not, so that users who build from Hackage are not affected.
+
+## Packages
+
+- `dag-migrations`: the core. It depends on no database.
+- `dag-migrations-conformance`: the suite that every adapter runs
+  (`adapterConformance`), and an in-memory reference adapter that passes
+  it. A change to the adapter contract in the core changes this suite and
+  the reference adapter in the same commit.
 
 ## Style
 
