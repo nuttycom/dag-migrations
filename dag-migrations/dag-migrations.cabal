@@ -29,11 +29,13 @@ library
   import:          language
   hs-source-dirs:  src
   exposed-modules:
+    Database.DagMigrations.Adapter
     Database.DagMigrations.Error
     Database.DagMigrations.Graph
     Database.DagMigrations.Migration
     Database.DagMigrations.Plan
     Database.DagMigrations.Progress
+    Database.DagMigrations.Run
 
   build-depends:
     , base          >=4.18 && <5
@@ -47,9 +49,11 @@ test-suite dag-migrations-test
   hs-source-dirs: test
   main-is:        Main.hs
   other-modules:
+    Database.DagMigrations.FakeAdapter
     Database.DagMigrations.Gen
     Database.DagMigrations.GraphSpec
     Database.DagMigrations.PlanSpec
+    Database.DagMigrations.RunSpec
 
   build-depends:
     , base

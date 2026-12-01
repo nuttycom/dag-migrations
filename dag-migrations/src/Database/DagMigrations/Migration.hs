@@ -67,7 +67,9 @@ newtype Interpreter tx m e = Interpreter
 -- | Converts identifiers to and from the text that the adapter stores in
 -- the tracking table. The codec must satisfy
 -- @decodeIdentifier (encodeIdentifier i) == Just i@ for every @i@. The
--- planner orders identifiers by @Ord i@, not by their encoded text.
+-- planner orders identifiers by @Ord i@, not by their encoded text. A run
+-- accepts a row of the tracking table only when its text is the encoding of
+-- the identifier that it decodes to.
 data IdentifierCodec i = IdentifierCodec
   { encodeIdentifier :: i -> Text,
     decodeIdentifier :: Text -> Maybe i

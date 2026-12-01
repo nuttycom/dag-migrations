@@ -32,8 +32,8 @@ data PlanError i
   | -- | A run applied this identifier to the database, and no registered
     -- migration has it: the database is newer than the code.
     UnregisteredApplied i
-  | -- | The adapter reports the first migration as applied, and not the
-    -- second, which the first depends on.
+  | -- | The applied set holds the first migration and not the second,
+    -- which the first depends on.
     InconsistentApplied i i
   | -- | Reaching the target requires reverting this migration, and it has
     -- no down action.
@@ -73,10 +73,14 @@ data RunError i e ae
   | -- | Under 'Database.DagMigrations.Run.MismatchIsError', the run found
     -- these mismatches, and changed nothing.
     FingerprintsMismatched (NonEmpty (FingerprintMismatch i))
-  | -- | The adapter read this text from the tracking table, and
-    -- 'Database.DagMigrations.Migration.decodeIdentifier' returns 'Nothing'
-    -- for it.
+  | -- | The adapter read this text from the tracking table, and the
+    -- identifier codec does not decode it.
     UndecodableIdentifier Text
+  | -- | The adapter read this text from the tracking table, and the
+    -- identifier codec decodes it to this identifier, whose encoding is
+    -- different text. The run writes rows by the encoding, so it could not
+    -- update or remove this row.
+    NonCanonicalIdentifier Text i
   | -- | 'Database.DagMigrations.Run.acceptFingerprints' cannot accept these
     -- names, and changed nothing.
     CannotAccept (NonEmpty (AcceptError i))
