@@ -30,6 +30,7 @@ library
   hs-source-dirs:  src
   exposed-modules:
     Database.DagMigrations.Error
+    Database.DagMigrations.Graph
     Database.DagMigrations.Migration
     Database.DagMigrations.Progress
 
@@ -44,6 +45,10 @@ test-suite dag-migrations-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
+  other-modules:
+    Database.DagMigrations.Gen
+    Database.DagMigrations.GraphSpec
+
   build-depends:
     , base
     , containers
