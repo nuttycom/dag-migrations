@@ -37,6 +37,7 @@ library
     , dag-migrations  ==0.1.*
     , hspec           >=2.11 && <2.12
     , text            >=2.0  && <2.2
+    , transformers    >=0.6  && <0.7
 
 test-suite dag-migrations-conformance-test
   import:         language
