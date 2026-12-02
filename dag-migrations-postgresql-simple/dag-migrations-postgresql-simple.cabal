@@ -13,9 +13,16 @@ license:         MIT
 license-file:    LICENSE
 author:          Kris Nuttycombe
 maintainer:      Kris Nuttycombe <kris@nutty.land>
+homepage:        https://github.com/nuttycom/dag-migrations
+bug-reports:     https://github.com/nuttycom/dag-migrations/issues
 build-type:      Simple
 extra-doc-files: CHANGELOG.md
-tested-with:     GHC ==9.12.*
+tested-with:     GHC ==9.6.* || ==9.8.* || ==9.10.* || ==9.12.*
+
+source-repository head
+  type:     git
+  location: https://github.com/nuttycom/dag-migrations.git
+  subdir:   dag-migrations-postgresql-simple
 
 common language
   default-language:   GHC2021

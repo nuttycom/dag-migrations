@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [canon]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cabal:
+    name: GHC ${{ matrix.ghc }}, PostgreSQL ${{ matrix.postgresql }}${{ matrix.oldest && ', oldest dependencies' || '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # to check out the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        ghc: ["9.6", "9.8", "9.10", "9.12"]
+        postgresql: ["19"]
+        oldest: [false]
+        include:
+          - ghc: "9.12"
+            postgresql: "13"
+            oldest: false
+          - ghc: "9.6"
+            postgresql: "19"
+            oldest: true
+    env:
+      POSTGRESQL_VERSION: ${{ matrix.postgresql }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y "postgresql-$POSTGRESQL_VERSION" libpq-dev
+          echo "/usr/lib/postgresql/$POSTGRESQL_VERSION/bin" >> "$GITHUB_PATH"
+
+      - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
+        id: setup
+        with:
+          ghc-version: ${{ matrix.ghc }}
+          cabal-version: latest
+
+      - name: Prefer the oldest dependencies
+        if: matrix.oldest
+        run: |
+          echo 'prefer-oldest: True' >> cabal.project.local
+
+      - name: Plan the build
+        run: cabal build all --dry-run
+
+      - name: Restore the cabal store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: cabal-${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
+          restore-keys: cabal-${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-
+
+      - name: Build the dependencies
+        run: cabal build all --only-dependencies
+
+      - name: Save the cabal store
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cabal build all
+
+      - name: Test
+        run: scripts/with-test-postgres cabal test all --test-show-details=direct
+
+  formatting:
+    name: Formatting
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # to check out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      - name: Check formatting
+        shell: bash
+        run: git ls-files -z '*.hs' | xargs -0 nix shell --inputs-from . nixpkgs#ormolu -c ormolu --mode check
+
+  nix:
+    name: Nix build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # to check out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      - name: Build every package and run its tests
+        run: nix build .#dag-migrations .#dag-migrations-conformance .#dag-migrations-postgresql-simple --print-build-logs
