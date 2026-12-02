@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Checks the guides in the packages' docs directories.
+
+Every Haskell block of a guide must appear verbatim, as whole lines, in one
+of the modules of the example project, except a complete program, whose
+block starts with "{- cabal:". A block that starts at the beginning of a
+line must be a "haskell" or an "sh" block. The script prints the number of
+blocks that it checked in each guide. It prints each problem, and exits
+with status 1, when a block is missing, a block has another language, a
+guide has no Haskell block, or it finds no guide.
+"""
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "dag-migrations-postgresql-simple/test/Database/DagMigrations/PostgreSQL"
+SOURCES = ["\n" + (EXAMPLE / name).read_text() for name in ["Example.hs", "Example/Migration.hs"]]
+FENCE = re.compile(r"^```(\S*)\n(.*?)\n```$", re.M | re.S)
+
+problems = []
+guides = sorted(ROOT.glob("*/docs/*.md"))
+if not guides:
+    problems.append("no guide found")
+for guide in guides:
+    name = guide.relative_to(ROOT)
+    blocks = FENCE.findall(guide.read_text())
+    haskell = [body for language, body in blocks if language == "haskell"]
+    problems += [f"{name}: a block of language '{language}'" for language, _ in blocks if language not in ("haskell", "sh")]
+    if not haskell:
+        problems.append(f"{name}: no Haskell block")
+    quoted = [body for body in haskell if not body.startswith("{- cabal:")]
+    print(f"{name}: {len(quoted)} quoted blocks")
+    problems += [
+        f"{name}: missing: {body.splitlines()[0] if body else '(an empty block)'}"
+        for body in quoted
+        if not any("\n" + body + "\n" in source for source in SOURCES)
+    ]
+for problem in problems:
+    print(problem)
+sys.exit(1 if problems else 0)

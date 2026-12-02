@@ -84,7 +84,7 @@ jobs:
         run: scripts/with-test-postgres cabal test all --test-show-details=direct
 
   formatting:
-    name: Formatting
+    name: Formatting and guides
     runs-on: ubuntu-24.04
     permissions:
       contents: read # to check out the repository
@@ -98,6 +98,10 @@ jobs:
       - name: Check formatting
         shell: bash
         run: git ls-files -z '*.hs' | xargs -0 nix shell --inputs-from . nixpkgs#ormolu -c ormolu --mode check
+
+      - name: Check that the guides quote the example project verbatim
+        if: ${{ !cancelled() }}
+        run: scripts/check-guide-quotes
 
   nix:
     name: Nix build

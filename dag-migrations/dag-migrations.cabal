@@ -6,7 +6,9 @@ description:
   Migrations declare their dependencies, and run in a monad that each
   project chooses. The library validates the dependency graph, plans runs
   purely, and runs each migration in its own transaction through a
-  database adapter.
+  database adapter. The package includes the guide
+  <https://github.com/nuttycom/dag-migrations/blob/canon/dag-migrations/docs/writing-haskell-migrations.md docs/writing-haskell-migrations.md>,
+  on writing and running migrations.
 
 category:      Database
 license:       MIT
@@ -16,7 +18,9 @@ maintainer:    Kris Nuttycombe <kris@nutty.land>
 homepage:      https://github.com/nuttycom/dag-migrations
 bug-reports:   https://github.com/nuttycom/dag-migrations/issues
 build-type:    Simple
-extra-doc-files: CHANGELOG.md
+extra-doc-files:
+  CHANGELOG.md
+  docs/writing-haskell-migrations.md
 tested-with:   GHC ==9.6.* || ==9.8.* || ==9.10.* || ==9.12.*
 
 source-repository head
