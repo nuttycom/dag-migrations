@@ -72,7 +72,7 @@ that holds several statements, and text that ends in a query. It discards
 the query's rows. When the project already has a migration monad, stop and
 ask instead.
 
-## Step 2: generate the registry module
+## Step 2: generate the migration modules
 
 Do not write the converted migrations by hand. Save this program as
 `ConvertMigrations.hs` in a new, empty directory outside the project:
@@ -83,16 +83,24 @@ build-depends: aeson >= 2.0, base, containers, directory, filepath, text, yaml
 -}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Writes a Haskell module that holds the migrations of a directory of
--- dbmigrations YAML files, as dag-migrations values.
+-- | Writes Haskell modules that hold the migrations of a directory of
+-- dbmigrations YAML files, as dag-migrations values: one module for each
+-- migration, and one module that lists them.
 --
--- Usage: cabal run -v0 ConvertMigrations.hs -- DIRECTORY MODULE MONAD_MODULE MONAD
+-- Usage: cabal run -v0 ConvertMigrations.hs -- DIRECTORY OUTPUT PREFIX MONAD_MODULE MONAD
 --
--- DIRECTORY holds the YAML files. MODULE is the name of the module that the
--- program writes. MONAD_MODULE is the module that exports the project's
--- migration monad, named MONAD, and its operation runSql :: Text -> MONAD ().
--- The program writes the module to standard output. When a file cannot be
--- converted, or the directory holds no migration file, the program writes
+-- DIRECTORY holds the YAML files. OUTPUT is a directory that does not exist
+-- yet. The program creates it, and writes each module into it, at the path
+-- that GHC expects under a source directory. PREFIX is the start of the name
+-- of each module. The module of the migration with the identifier ID is
+-- PREFIX.M followed by ID, with each '-' replaced by '_'. The module
+-- PREFIX.Registry exports registry, the list of every migration.
+-- MONAD_MODULE is the module that exports the project's migration monad,
+-- named MONAD, and its operation runSql :: Text -> MONAD ().
+--
+-- The program writes the modules in UTF-8, and prints the name of each
+-- module that it wrote, one to a line. When a file cannot be converted, the
+-- directory holds no migration file, or OUTPUT exists, the program writes
 -- every problem to standard error, writes no module, and exits with status
 -- 1.
 module Main (main) where
@@ -103,18 +111,19 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Types as Aeson
+import Data.Char (isAlphaNum, isAscii, toLower)
 import Data.Either (partitionEithers)
-import Data.List (intercalate, sort)
+import Data.List (intercalate, sort, sortOn)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, maybeToList)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Yaml as Yaml
-import System.Directory (doesFileExist, listDirectory)
+import System.Directory (createDirectoryIfMissing, doesFileExist, doesPathExist, listDirectory)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
-import System.FilePath (splitExtension, takeExtension, (</>))
-import System.IO (hPutStrLn, stderr)
+import System.FilePath (joinPath, splitExtension, takeDirectory, takeExtension, (<.>), (</>))
+import System.IO (IOMode (WriteMode), hPutStr, hPutStrLn, hSetEncoding, stderr, utf8, withFile)
 
 -- | One migration, as its YAML file gives it.
 data Converted = Converted
@@ -129,9 +138,10 @@ main :: IO ()
 main = do
   arguments <- getArgs
   case arguments of
-    [directory, moduleName, monadModule, monad] -> do
+    [directory, output, prefix, monadModule, monad] -> do
       entries <- sort <$> listDirectory directory
       names <- filterM (doesFileExist . (directory </>)) entries
+      outputExists <- doesPathExist output
       let files =
             [ (stem, directory </> name)
             | name <- names,
@@ -143,16 +153,29 @@ main = do
           dotted = [path | (stem, path) <- files, not (null (takeExtension stem))]
       results <- traverse (uncurry convert) files
       let (problems, migrations) = partitionEithers results
+          named = sortOn (convertedId . snd) [(component, m) | m <- migrations, Just component <- [moduleComponent (convertedId m)]]
+          unnamed = [convertedId m | m <- migrations, Nothing <- [moduleComponent (convertedId m)]]
+          sameModule =
+            filter ((> 1) . length) . Map.elems $
+              Map.fromListWith (flip (<>)) [(map toLower component, [convertedId m]) | (component, m) <- named]
           allProblems =
-            ["the directory holds no migration file" | null files]
+            [output <> " exists; name a directory that does not exist yet" | outputExists]
+              <> ["the directory holds no migration file" | null files]
               <> ["more than one file for the migration " <> stem | stem <- repeated]
               <> [path <> ": the name holds a dot, so dbmigrations gives the migration another identifier" | path <- dotted]
               <> problems
+              <> ["the identifier " <> Text.unpack identifier <> " holds a character other than an ASCII letter, a digit, '-' or '_', so it gives no module name" | identifier <- unnamed]
+              <> ["the identifiers " <> intercalate ", " (map Text.unpack identifiers) <> " give the same module name, when the case of letters is ignored" | identifiers <- sameModule]
       if null allProblems
-        then putStr (render moduleName monadModule monad migrations)
+        then do
+          let modules =
+                (prefix <> ".Registry", renderRegistry prefix monadModule monad named)
+                  : [(prefix <> "." <> component, renderMigration prefix monadModule monad component m) | (component, m) <- named]
+          mapM_ (writeModule output) modules
+          mapM_ (putStrLn . fst) modules
         else mapM_ (hPutStrLn stderr) allProblems >> exitFailure
     _ -> do
-      hPutStrLn stderr "usage: ConvertMigrations DIRECTORY MODULE MONAD_MODULE MONAD"
+      hPutStrLn stderr "usage: ConvertMigrations DIRECTORY OUTPUT PREFIX MONAD_MODULE MONAD"
       exitFailure
 
 -- | Reads the YAML file of the migration with this identifier, or describes
@@ -187,59 +210,140 @@ migration identifier = Aeson.withObject "migration" $ \fields -> do
   where
     known = ["Description", "Created", "Depends", "Apply", "Revert"]
 
--- | The text of the module.
-render :: String -> String -> String -> [Converted] -> String
-render moduleName monadModule monad migrations =
-  unlines $
-    [ "{-# LANGUAGE OverloadedStrings #-}",
-      "",
-      "-- | The migrations converted from dbmigrations. dbmigrations applied them",
-      "-- to the project's databases in this form, so nobody edits them. Each",
-      "-- has the fingerprint 1, which the first run records in the tracking",
-      "-- table.",
-      "module " <> moduleName <> " (convertedMigrations) where",
-      "",
-      "import qualified Data.Set as Set",
-      "import Data.Text (Text)",
-      "import Database.DagMigrations (Fingerprint (..), Migration (..))",
-      "import " <> monadModule <> " (" <> monad <> ", runSql)",
-      "import Prelude (Maybe (..))",
-      "",
-      "-- | Every converted migration.",
-      "convertedMigrations :: [Migration Text " <> monad <> "]",
-      "convertedMigrations ="
-    ]
-      <> case migrations of
-        [] -> ["  []"]
-        first : rest -> entry "  [ " first <> concatMap (entry "  , ") rest <> ["  ]"]
+-- | The last part of the name of a migration's module: M, then the
+-- identifier with each '-' replaced by '_'. Nothing when the identifier
+-- holds a character other than an ASCII letter, a digit, '-' or '_'.
+moduleComponent :: Text -> Maybe String
+moduleComponent identifier
+  | Text.all allowed identifier = Just ('M' : map (\c -> if c == '-' then '_' else c) (Text.unpack identifier))
+  | otherwise = Nothing
   where
-    entry prefix m =
-      [ prefix <> "Migration",
-        "      { migrationId = " <> literal (convertedId m) <> ",",
-        "        migrationDependencies = Set.fromList [" <> intercalate ", " (map literal (convertedDepends m)) <> "],",
-        "        migrationDescription = " <> literal (convertedDescription m) <> ",",
-        "        migrationFingerprint = Just (Fingerprint \"1\"),",
-        "        migrationUp = runSql " <> literal (convertedApply m) <> ",",
-        "        migrationDown = " <> maybe "Nothing" (\revert -> "Just (runSql " <> literal revert <> ")") (convertedRevert m),
-        "      }"
-      ]
+    allowed c = isAscii c && (isAlphaNum c || c == '-' || c == '_')
+
+-- | Writes the text of the module with this name under the output
+-- directory, in UTF-8.
+writeModule :: FilePath -> (String, String) -> IO ()
+writeModule output (name, text) = do
+  let path = output </> joinPath (words (map (\c -> if c == '.' then ' ' else c) name)) <.> "hs"
+  createDirectoryIfMissing True (takeDirectory path)
+  withFile path WriteMode (\handle -> hSetEncoding handle utf8 >> hPutStr handle text)
+
+-- | The text of the module that lists every migration.
+renderRegistry :: String -> String -> String -> [(String, Converted)] -> String
+renderRegistry prefix monadModule monad named =
+  unlines $
+    [ "-- | The registry: every migration of the project, each in a module of its",
+      "-- own. The conversion program wrote the first version of this module. A",
+      "-- later migration goes at the end of the list.",
+      "module " <> prefix <> ".Registry (registry) where",
+      "",
+      "import Data.Text (Text)",
+      "import Database.DagMigrations (Migration)",
+      "import " <> monadModule <> " (" <> monad <> ")"
+    ]
+      <> ["import qualified " <> prefix <> "." <> component <> " as " <> component | (component, _) <- named]
+      <> [ "",
+           "-- | Every migration of the project.",
+           "registry :: [Migration Text " <> monad <> "]",
+           "registry ="
+         ]
+      <> case [component <> ".migration" | (component, _) <- named] of
+        [] -> ["  []"]
+        items -> zipWith3 (\start item end -> start <> item <> end) ("  [ " : repeat "    ") items (replicate (length items - 1) "," <> [""]) <> ["  ]"]
+
+-- | The text of the module of one migration, whose name ends in this
+-- component. The module holds the SQL of Apply in the binding apply, and
+-- the SQL of Revert in the binding revert. Each line of SQL starts at the
+-- column where it starts in the YAML file, so a diff from the YAML file to
+-- the module shows the SQL unchanged.
+renderMigration :: String -> String -> String -> String -> Converted -> String
+renderMigration prefix monadModule monad component m =
+  unlines $
+    ["{-# LANGUAGE OverloadedStrings #-}"]
+      <> ["{-# LANGUAGE QuasiQuotes #-}" | anyQuotation]
+      <> [ "",
+           "-- | The migration " <> Text.unpack (convertedId m) <> ", converted from",
+           "-- dbmigrations. dbmigrations applied it to the project's databases in",
+           "-- this form, so nobody edits this module. Its fingerprint is 1, which",
+           "-- the first run records in the tracking table.",
+           "module " <> prefix <> "." <> component <> " (migration) where",
+           "",
+           "import qualified Data.Set as Set",
+           "import Data.Text (Text)",
+           "import Database.DagMigrations (Fingerprint (..), Migration (..))"
+         ]
+      <> ["import Database.DagMigrations.PostgreSQL.SqlText (sqlText)" | anyQuotation]
+      <> [ "import " <> monadModule <> " (" <> monad <> ", runSql)",
+           "import Prelude (Maybe (..))",
+           "",
+           "-- | The migration that this module holds.",
+           "migration :: Migration Text " <> monad,
+           "migration =",
+           "  Migration",
+           "    { migrationId = " <> literal (convertedId m) <> ",",
+           "      migrationDependencies = Set.fromList [" <> intercalate ", " (map literal (convertedDepends m)) <> "],",
+           "      migrationDescription = " <> literal (convertedDescription m) <> ",",
+           "      migrationFingerprint = Just (Fingerprint \"1\"),",
+           "      migrationUp = runSql apply,",
+           "      migrationDown = " <> maybe "Nothing" (const "Just (runSql revert)") (convertedRevert m),
+           "    }",
+           "",
+           "-- | The SQL that applies the migration.",
+           "apply :: Text"
+         ]
+      <> sqlBinding "apply" (convertedApply m)
+      <> case convertedRevert m of
+        Nothing -> []
+        Just revert -> ["", "-- | The SQL that reverts the migration.", "revert :: Text"] <> sqlBinding "revert" revert
+  where
+    anyQuotation = any quotable (convertedApply m : maybeToList (convertedRevert m))
+    -- ormolu leaves this layout as it is. The YAML files of dbmigrations
+    -- usually indent their SQL by two spaces.
+    sqlBinding name sql
+      | quotable sql = [name <> " =", "  [sqlText|"] <> quotedLines 2 sql <> ["  |]"]
+      | otherwise = [name <> " = " <> literal sql]
     literal = show . Text.unpack
+
+-- | Whether the quasiquoter sqlText gives back this SQL text exactly from
+-- the lines that quotedLines writes. It does when the text ends in a line
+-- feed, holds neither |] nor a carriage return, and has a line that starts
+-- with a character other than a space.
+quotable :: Text -> Bool
+quotable sql =
+  "\n" `Text.isSuffixOf` sql
+    && not ("|]" `Text.isInfixOf` sql)
+    && not ("\r" `Text.isInfixOf` sql)
+    && any (\line -> maybe False ((/= ' ') . fst) (Text.uncons line)) (Text.lines sql)
+
+-- | The lines of SQL text inside a quotation [sqlText| ... |], each indented
+-- by this number of spaces. An empty line of the text stays empty.
+quotedLines :: Int -> Text -> [String]
+quotedLines indentation sql =
+  [if Text.null line then "" else replicate indentation ' ' <> Text.unpack line | line <- Text.lines sql]
 ```
 
-From that directory, run the program with four arguments: the path of the
-directory of YAML files, the name of the module to write, and the module
-and the name of the project's migration monad. Write its output to a
-temporary file, and move the file into the project's source tree only when
-the program succeeds. For example:
+From that directory, run the program with five arguments: the path of the
+directory of YAML files, a directory for the output that does not exist
+yet, the start of the name of each module, and the module and the name of
+the project's migration monad. Copy the modules into the project's source
+tree only when the program succeeds. For example:
 
 ```sh
-cabal run -v0 ConvertMigrations.hs -- /path/to/project/migrations App.Migrations.Converted App.Migrations.Monad AppMigration > Converted.hs \
-  && mv Converted.hs /path/to/project/src/App/Migrations/Converted.hs
+cabal run -v0 ConvertMigrations.hs -- /path/to/project/migrations converted App.Migrations App.Migrations.Monad AppMigration \
+  && cp -r converted/. /path/to/project/src/
 ```
 
 The option `-v0` keeps `cabal`'s messages out of the output. The program
-reads each file whose name ends in `.yml` or `.txt` with a YAML parser, and
-writes one `Migration` value for it:
+prints the name of each module that it wrote. Add the names to the
+package's `other-modules` or `exposed-modules`.
+
+The program reads each file whose name ends in `.yml` or `.txt` with a YAML
+parser, and writes a module for it. The module's name is the start that
+the command gives, then `.M`, then the migration's identifier with each `-`
+replaced by `_`. In the example, the identifier
+`2026-03-08_00-00-00_add-view-filters` gives the module
+`App.Migrations.M2026_03_08_00_00_00_add_view_filters`. The module exports
+`migration`, of type `Migration Text M`, where `M` is the monad of step 1:
 
 - its identifier is the file's name without the extension, which is the
   identifier that `installed_migrations` holds;
@@ -252,31 +356,57 @@ writes one `Migration` value for it:
   each database, so a later change to the migration and its fingerprint
   shows up as a mismatch.
 
-The program leaves out `Created`. It writes each SQL text as a Haskell
-string literal, so the quotes, backslashes and line breaks of the SQL keep
-their meaning. It rejects the fields and files that `dbmigrations`
-rejects, except a malformed `Created`, which it ignores; step 4 runs
-`dbmigrations` itself, which reports one. It also rejects a file name that
-holds a dot before the extension, because `dbmigrations` gives such a file
-another identifier. When the program cannot convert a file, it names
-the file and the problem, and writes no module. Stop and ask when it
-reports a problem.
+The module holds the SQL of `Apply` in the binding `apply`, and the SQL
+of `Revert` in the binding `revert`. Each line of SQL starts at column 3,
+where it starts in a YAML file that indents its SQL by two spaces. In a
+project whose files do, each line of SQL in a module equals its line in
+the YAML file, so `git blame -C -C` gives each line of SQL the commit that
+wrote it in the YAML file. GitHub's blame view and its diffs do not look
+for copied lines, and show the modules as new files.
 
-Add the new module to the package's `other-modules` or `exposed-modules`.
-When the project has a formatter for Haskell, format the module with it.
-Do not edit the module by hand: the project's registry is
-`convertedMigrations <> [...]`, where the list holds the migrations that
-the project writes later.
+The program also writes the module `Registry` under the same start, which
+exports `registry`: the list of every migration, in the order of their
+identifiers.
+
+The program leaves out `Created`. It writes each SQL text in a quotation
+`[sqlText| ... |]`, one line of SQL to a line of the module. The
+quasiquoter `sqlText`, from the module
+`Database.DagMigrations.PostgreSQL.SqlText`, gives back each such text
+exactly, with its quotes, backslashes and line breaks. The program writes
+a SQL text as a Haskell string literal instead when `sqlText` could not
+give it back exactly. That is the case for a text that does not end in a
+line break, a text that holds `|]` or a carriage return, and a text in
+which no line starts with a character other than a space.
+
+The program rejects the fields and files that `dbmigrations` rejects,
+except a malformed `Created`, which it ignores; step 4 runs `dbmigrations`
+itself, which reports one. It also rejects these files:
+
+- a file whose name holds a dot before the extension, because
+  `dbmigrations` gives such a file another identifier;
+- a file whose identifier holds a character other than an ASCII letter, a
+  digit, `-` or `_`, because the identifier gives no module name;
+- two files whose identifiers give the same module name when the case of
+  letters is ignored, because their modules would be one file on a file
+  system that ignores case.
+
+When the program cannot convert a file, it names the file and the problem,
+and writes no module. Stop and ask when it reports a problem.
+
+When the project has a formatter for Haskell, format the modules with it.
+Do not edit the module of a converted migration by hand: `dbmigrations`
+applied the migration in this form. A migration that the project writes
+later gets a module of its own, of the same form, and goes at the end of
+`registry`.
 
 ## Step 3: write the project's runner
 
 Add a type and three functions to the package, modelled on these
 definitions of the module `Database.DagMigrations.PostgreSQL.Example`. In
 the project's version, `ProjectMigration` is the monad of step 1, and the
-project defines `registry = convertedMigrations` beside them, as step 2
-describes. The example module's import list, which the
-guide *Writing Haskell migrations* shows, names the module of each
-function and type.
+project imports `registry` from the module `Registry` of step 2. The
+example module's import list, which the guide *Writing Haskell
+migrations* shows, names the module of each function and type.
 
 ```haskell
 -- | Why a run or an inspection of the project's migrations failed.
@@ -346,7 +476,7 @@ Write the files of items 2 and 3 outside the project's repository.
 
 1. Add a test that runs `validate` on the registry and expects `Right`.
    When the package has no test suite, add one. Keep this test.
-2. Check once that the set of identifiers in `convertedMigrations` equals
+2. Check once that the set of identifiers in `registry` equals
    the set of names of the migration files, without their extensions, for
    example from `cabal repl`. Do not commit this check, because it reads
    the directory that step 6 deletes.
