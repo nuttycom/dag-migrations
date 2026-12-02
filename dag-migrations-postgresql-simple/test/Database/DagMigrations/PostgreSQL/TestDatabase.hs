@@ -15,7 +15,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as Char8
 import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import Data.Text qualified as Text
-import Database.PostgreSQL.Simple (Connection, Only (..), close, connectPostgreSQL, execute)
+import Database.PostgreSQL.Simple (Connection, Only (..), close, connectPostgreSQL, execute, execute_)
 import Database.PostgreSQL.Simple.Types (Identifier (..))
 import System.Environment (lookupEnv)
 import System.Posix.Process (getProcessID)
@@ -52,6 +52,7 @@ withTestDatabase server use = do
       databaseNamed database =
         TestDatabase (serverConnectionString server <> " dbname=" <> Char8.pack database)
       create connection = do
+        _ <- execute_ connection "SET client_min_messages = warning"
         _ <- execute connection "DROP DATABASE IF EXISTS ? WITH (FORCE)" identifier
         void (execute connection "CREATE DATABASE ?" identifier)
   bracket_

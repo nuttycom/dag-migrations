@@ -1,6 +1,7 @@
 module Main (main) where
 
 import Database.DagMigrations.Conformance (adapterConformance)
+import Database.DagMigrations.PostgreSQL.ExampleSpec qualified as ExampleSpec
 import Database.DagMigrations.PostgreSQL.SimpleSpec (postgresFixture, spec)
 import Database.DagMigrations.PostgreSQL.TestDatabase (findTestServer)
 import System.Exit (exitFailure)
@@ -18,3 +19,4 @@ main = do
     Just server -> hspec $ do
       adapterConformance (postgresFixture server)
       spec server
+      ExampleSpec.spec server

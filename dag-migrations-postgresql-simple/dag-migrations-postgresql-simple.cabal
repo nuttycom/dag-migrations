@@ -55,6 +55,9 @@ test-suite dag-migrations-postgresql-simple-test
   main-is:        Main.hs
   ghc-options:    -threaded
   other-modules:
+    Database.DagMigrations.PostgreSQL.Example
+    Database.DagMigrations.PostgreSQL.Example.Migration
+    Database.DagMigrations.PostgreSQL.ExampleSpec
     Database.DagMigrations.PostgreSQL.SimpleSpec
     Database.DagMigrations.PostgreSQL.TestDatabase
 
@@ -68,4 +71,5 @@ test-suite dag-migrations-postgresql-simple-test
     , hspec                       >=2.11 && <2.12
     , postgresql-simple
     , text
+    , transformers
     , unix                        >=2.8  && <2.9
