@@ -54,6 +54,8 @@ test-suite dag-migrations-postgresql-simple-test
   build-depends:
     , base
     , bytestring
+    , containers
+    , dag-migrations
     , dag-migrations-conformance
     , dag-migrations-postgresql-simple
     , hspec                       >=2.11 && <2.12
