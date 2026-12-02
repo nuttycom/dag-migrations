@@ -42,6 +42,13 @@ data AppliedRow = AppliedRow
 -- as 'Left', and propagates any other exception. The one exception to this
 -- rule is 'withRunLock', which throws a failure to release the lock, as its
 -- documentation states.
+--
+-- When an asynchronous exception, such as the one that
+-- 'System.Timeout.timeout' throws, interrupts an operation, the operation
+-- rethrows it, and leaves the session in an unknown state: a statement may
+-- still be running, a transaction may be open, and the session may later
+-- hold the run lock. The caller then closes the session, which ends the
+-- transaction and releases the lock.
 data Adapter tx ae = Adapter
   { -- | Runs the action while holding the lock that keeps two runs apart,
     -- and releases the lock when the action returns or throws. When another
@@ -78,7 +85,9 @@ data Adapter tx ae = Adapter
     -- 'Right', and rolls back when it returns 'Left'. When the action throws
     -- an exception of the adapter's database library, rolls back and returns
     -- the adapter's error as 'Left' ('Left' @ae@). When it throws any other
-    -- exception, rolls back and rethrows.
+    -- exception, rolls back and rethrows; an asynchronous exception that
+    -- interrupts a statement leaves the session to the caller to close, as
+    -- the documentation of t'Adapter' states.
     withTransaction :: forall e a. (tx -> IO (Either e a)) -> IO (Either (Either ae e) a),
     -- | Records an applied migration inside the transaction, with the
     -- database's current time. Fails with the adapter's error when a row

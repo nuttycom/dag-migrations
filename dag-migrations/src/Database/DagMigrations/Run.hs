@@ -93,7 +93,10 @@ data Migrator i m tx e ae = Migrator
 -- Under 'MismatchIsWarning', it reports each mismatch after it bootstraps
 -- the table. An exception that a migration throws, other than one of the
 -- adapter's database library, propagates after the adapter rolls back the
--- step's transaction and releases the lock.
+-- step's transaction and releases the lock. An asynchronous exception,
+-- such as the one that 'System.Timeout.timeout' throws, propagates too, but
+-- may leave the session with a statement running or a transaction open;
+-- the caller then closes the session.
 migrate :: (Ord i) => Migrator i m tx e ae -> Direction -> Target i -> IO (Either (RunError i e ae) ())
 migrate migrator direction target =
   underRunLock migrator $ do
