@@ -29,6 +29,22 @@
   suite runs the conformance suite against PostgreSQL, and tests what is
   specific to PostgreSQL. Each test uses a database of its own.
 
+## Documentation
+
+- The guides in `*/docs/` quote definitions from the example project,
+  `dag-migrations-postgresql-simple/test/Database/DagMigrations/PostgreSQL/Example.hs`
+  and `Example/Migration.hs`, verbatim, and the PostgreSQL test suite runs
+  that project. A change to a quoted definition changes the guides in the
+  same commit. `scripts/check-guide-quotes`, which CI runs, finds a quote
+  that no longer matches.
+- `dag-migrations-postgresql-simple/docs/converting-from-dbmigrations.md`
+  holds a complete conversion program. The author of a change to the
+  program checks it against `dbm-postgresql` before committing it.
+- CI (`.github/workflows/ci.yml`) builds and tests every package with GHC
+  9.6 to 9.12 against PostgreSQL 19, with GHC 9.12 against PostgreSQL 13,
+  and with GHC 9.6 and the oldest dependencies that the bounds allow. Its
+  actions are pinned by commit hash.
+
 ## Style
 
 - Format with
