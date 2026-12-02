@@ -3,6 +3,7 @@ module Main (main) where
 import Database.DagMigrations.Conformance (adapterConformance)
 import Database.DagMigrations.PostgreSQL.ExampleSpec qualified as ExampleSpec
 import Database.DagMigrations.PostgreSQL.SimpleSpec (postgresFixture, spec)
+import Database.DagMigrations.PostgreSQL.SqlTextSpec qualified as SqlTextSpec
 import Database.DagMigrations.PostgreSQL.TestDatabase (findTestServer)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
@@ -20,3 +21,4 @@ main = do
       adapterConformance (postgresFixture server)
       spec server
       ExampleSpec.spec server
+      SqlTextSpec.spec

@@ -112,6 +112,13 @@ addViewFilters =
 - `migrationDown :: Maybe (m ())` is the action that reverts the migration,
   or `Nothing` when the migration cannot be reverted.
 
+For SQL that spans several lines, `dag-migrations-postgresql-simple` has
+the quasiquoter `sqlText`, in the module
+`Database.DagMigrations.PostgreSQL.SqlText`. A quotation
+`[sqlText| ... |]` holds the SQL one line to a line of the source file,
+without escapes, and stands for the SQL's text. The documentation of the
+module describes the layout of a quotation.
+
 The example project's registry is:
 
 ```haskell

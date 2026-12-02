@@ -40,7 +40,10 @@ common language
 library
   import:          language
   hs-source-dirs:  src
-  exposed-modules: Database.DagMigrations.PostgreSQL.Simple
+  exposed-modules:
+    Database.DagMigrations.PostgreSQL.Simple
+    Database.DagMigrations.PostgreSQL.SqlText
+
   build-depends:
     , base               >=4.18  && <5
     , bytestring         >=0.11  && <0.13
@@ -50,6 +53,7 @@ library
     -- The adapter uses exec, throwResultError and withConnection from
     -- Database.PostgreSQL.Simple.Internal, which does not follow the PVP.
     , postgresql-simple  >=0.7   && <0.8
+    , template-haskell   >=2.20  && <2.24
     , text               >=2.0   && <2.2
     , transformers       >=0.6   && <0.7
 
@@ -64,6 +68,7 @@ test-suite dag-migrations-postgresql-simple-test
     Database.DagMigrations.PostgreSQL.Example.Migration
     Database.DagMigrations.PostgreSQL.ExampleSpec
     Database.DagMigrations.PostgreSQL.SimpleSpec
+    Database.DagMigrations.PostgreSQL.SqlTextSpec
     Database.DagMigrations.PostgreSQL.TestDatabase
 
   build-depends:
@@ -73,7 +78,9 @@ test-suite dag-migrations-postgresql-simple-test
     , dag-migrations
     , dag-migrations-conformance
     , dag-migrations-postgresql-simple
+    , hedgehog                    >=1.4  && <1.8
     , hspec                       >=2.11 && <2.12
+    , hspec-hedgehog              >=0.3  && <0.4
     , postgresql-simple
     , text
     , transformers
