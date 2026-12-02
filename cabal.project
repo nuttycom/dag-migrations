@@ -1,6 +1,7 @@
 packages:
   dag-migrations
   dag-migrations-conformance
+  dag-migrations-postgresql-simple
 
 tests: True
 
@@ -8,4 +9,7 @@ package dag-migrations
   ghc-options: -Werror
 
 package dag-migrations-conformance
+  ghc-options: -Werror
+
+package dag-migrations-postgresql-simple
   ghc-options: -Werror

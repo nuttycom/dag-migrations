@@ -2,13 +2,19 @@
 
 ## Building and testing
 
-- `nix develop` gives a shell with GHC, cabal-install, ormolu, and HLS.
-  Run the commands below inside it, or prefix each with `nix develop -c`.
-- `cabal build all` builds every package; `cabal test all` runs every
-  test suite. A bare `cabal test` fails, because the project root holds
-  no package.
-- `nix build .#dag-migrations .#dag-migrations-conformance` builds both
-  packages and runs their tests. A bare `nix build` builds only the core.
+- `nix develop` gives a shell with GHC, cabal-install, ormolu, HLS, and
+  PostgreSQL. Run the commands below inside it, or prefix each with
+  `nix develop -c`.
+- `cabal build all` builds every package. A bare `cabal test` fails,
+  because the project root holds no package.
+- `scripts/with-test-postgres cabal test all` runs every test suite. The
+  script starts a temporary PostgreSQL server and exports its connection
+  string as `DAG_MIGRATIONS_TEST_DATABASE`. Without the script, the
+  PostgreSQL adapter's suite fails with a message that names it.
+- `nix build .#dag-migrations .#dag-migrations-conformance .#dag-migrations-postgresql-simple`
+  builds the packages and runs their tests; the PostgreSQL package's
+  check phase starts its own server through the script. A bare
+  `nix build` builds only the core.
 - `cabal.project` adds `-Werror` for local builds. The `.cabal` files do
   not, so that users who build from Hackage are not affected.
 
@@ -19,6 +25,9 @@
   (`adapterConformance`), and an in-memory reference adapter that passes
   it. A change to the adapter contract in the core changes this suite and
   the reference adapter in the same commit.
+- `dag-migrations-postgresql-simple`: the PostgreSQL adapter. Its test
+  suite runs the conformance suite against PostgreSQL, and tests what is
+  specific to PostgreSQL. Each test uses a database of its own.
 
 ## Style
 
