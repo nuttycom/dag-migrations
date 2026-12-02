@@ -398,18 +398,41 @@ one-off check of item 2.
 Ask the owner for a copy of each production database, restored from a
 backup onto a server that the agent may use. For each copy:
 
-1. Record the identifiers that `dbmigrations` applied:
+1. Record the identifiers that `dbmigrations` applied, each once:
 
    ```sh
-   psql "HOST dbname=COPY" -Atc "SELECT migration_id FROM installed_migrations WHERE migration_id <> 'root' ORDER BY 1" > before.txt
+   psql "HOST dbname=COPY" -Atc "SELECT DISTINCT migration_id FROM installed_migrations WHERE migration_id <> 'root' ORDER BY 1" > before.txt
    ```
 
-2. Check that every identifier in `before.txt` belongs to a migration of
+2. List the identifiers that the tracking table holds in several rows:
+
+   ```sh
+   psql "HOST dbname=COPY" -Atc "SELECT migration_id, count(*) FROM installed_migrations GROUP BY migration_id HAVING count(*) > 1 ORDER BY 1"
+   ```
+
+   The upgrade in item 4 keeps one row for each identifier, so repeated
+   rows do not stop the conversion. A repeated row does mean that someone
+   wrote into the table outside a normal run of `dbmigrations`. One cause
+   is that someone restored a dump into the database without emptying it
+   first. In that case, every other table that has no primary key and no
+   unique index may hold repeated rows too. Another cause is two runs of
+   `dbmigrations` at the same time, because `dbmigrations` takes no lock.
+   When the command prints a row, list the tables that have no primary key
+   and no unique index:
+
+   ```sh
+   psql "HOST dbname=COPY" -Atc "SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisunique) ORDER BY 1"
+   ```
+
+   Then stop and ask: give the owner the repeated identifiers and the list
+   of tables. The owner decides whether to look for repeated rows in those
+   tables.
+3. Check that every identifier in `before.txt` belongs to a migration of
    the registry. `dbmigrations` ignores a row whose YAML file someone
    deleted; `migrate` refuses to run while the tracking table holds such a
    row. When there is one, stop and ask: the owner deletes the row, or sets
    `allowUnregisteredApplied` in the run's `PlanOptions`.
-3. Run the project's version of `migrateProject` against the copy. The run
+4. Run the project's version of `migrateProject` against the copy. The run
    takes these steps, while it holds the run lock:
    - it reads the tracking table and plans the run, and writes nothing when
      either fails;
@@ -424,10 +447,10 @@ backup onto a server that the agent may use. For each copy:
      converted migration that the database has applied;
    - it applies, each in its own transaction, the migrations of the
      registry that the copy has not applied.
-4. Run the project's version of `inspectProject`, and check its result:
+5. Run the project's version of `inspectProject`, and check its result:
    - every identifier in `before.txt` is applied in `inspectedStatus`;
    - `inspectedUnregistered` is empty, unless the owner chose
-     `allowUnregisteredApplied` in item 2;
+     `allowUnregisteredApplied` in item 3;
    - `inspectedMismatches` and `inspectedToRecord` are empty.
 
 When `migrateProject` or `inspectProject` returns `Left`, stop and ask. The
