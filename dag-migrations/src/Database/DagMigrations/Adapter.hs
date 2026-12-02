@@ -78,8 +78,9 @@ data Adapter tx ae = Adapter
     -- that a repeated call does no harm. An adapter that recognizes the
     -- @dbmigrations@ table upgrades it without its row @root@, and returns
     -- 'Upgraded' with version 0 as the first version. When that table holds
-    -- an identifier in several rows, the adapter returns its error and
-    -- leaves the table unchanged.
+    -- an identifier in several rows, the upgraded table holds one row for
+    -- the identifier. A row of that table holds nothing but the
+    -- identifier, so the upgrade loses no information.
     bootstrap :: IO (Either ae BootstrapOutcome),
     -- | Runs the action in a transaction. Commits when the action returns
     -- 'Right', and rolls back when it returns 'Left'. When the action throws

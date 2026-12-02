@@ -35,8 +35,6 @@ import Data.Bits (xor)
 import Data.ByteString qualified as ByteString
 import Data.Foldable (traverse_)
 import Data.Int (Int64)
-import Data.List.NonEmpty (NonEmpty)
-import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
@@ -167,9 +165,6 @@ data PgError
     UnrecognizedComment Text
   | -- | The table has a version newer than 'currentTrackingVersion'.
     NewerTrackingVersion TrackingVersion
-  | -- | A version 0 table holds these identifiers in several rows, so the
-    -- adapter cannot upgrade it.
-    DuplicateLegacyRows (NonEmpty Text)
   | -- | A version 0 table holds a row without an identifier.
     NullLegacyIdentifier
   | -- | 'removeApplied' found no row for this identifier.
@@ -296,7 +291,9 @@ readAppliedRows connection table = do
       pure (Map.fromList [(identifier, Fingerprint <$> fingerprint) | (identifier, fingerprint) <- rows])
 
 -- | Creates the current table, upgrades a version 0 table, or does
--- nothing. Writes on the connection, which must be in a transaction.
+-- nothing. Writes on the connection, which must be in a transaction. The
+-- upgrade deletes the row @root@, and keeps one row for each identifier
+-- that the table holds in several rows.
 bootstrapTable :: Connection -> QualifiedIdentifier -> ExceptT PgError IO BootstrapOutcome
 bootstrapTable connection table = do
   version <- tableVersion connection table
@@ -314,14 +311,15 @@ bootstrapTable connection table = do
     Version0 -> do
       nulls <- liftPg (query connection "SELECT count(*) FROM ? WHERE migration_id IS NULL" (Only table))
       when (nulls /= [Only (0 :: Int64)]) (throwE NullLegacyIdentifier)
-      duplicates <-
-        liftPg $
-          query
-            connection
-            "SELECT migration_id FROM ? GROUP BY migration_id HAVING count(*) > 1 ORDER BY migration_id"
-            (Only table)
-      traverse_ (throwE . DuplicateLegacyRows) (NonEmpty.nonEmpty (map fromOnly duplicates))
       _ <- liftPg (execute connection "DELETE FROM ? WHERE migration_id = 'root'" (Only table))
+      -- Deletes every row of an identifier that the table holds in
+      -- several rows, and inserts one row for that identifier.
+      _ <-
+        liftPg $
+          execute
+            connection
+            "WITH repeated AS (DELETE FROM ? WHERE migration_id IN (SELECT migration_id FROM ? GROUP BY migration_id HAVING count(*) > 1) RETURNING migration_id) INSERT INTO ? (migration_id) SELECT DISTINCT migration_id FROM repeated"
+            (table, table, table)
       _ <-
         liftPg $
           execute

@@ -300,16 +300,18 @@ version0 fixture seed = describe "version 0" $ do
         applied adapter
           `shouldReturn` Map.fromList [("a", Just (Fingerprint "v1")), ("b", Nothing), ("c", Nothing)]
 
-  it "fails to upgrade a table with repeated rows, and leaves it as it was" $
+  it "upgrades a version 0 table that holds identifiers in several rows, and keeps one row for each identifier" $
     withEmptyDatabase fixture $ \db -> do
-      seed db ["root", "a", "a"]
+      seed db ["root", "a", "b", "a", "root"]
       withAdapter fixture db $ \adapter -> do
-        run <- newRun adapter defaultRunSettings [markerMigration fixture "a" []]
-        result <- migrate (runMigrator run) Up AllMigrations
-        result `shouldSatisfy` isAdapterFailedRun
-        applied adapter `shouldReturn` Map.fromList [("a", Nothing)]
-        again <- bootstrap adapter
+        run <- newRun adapter defaultRunSettings (abc fixture)
+        migrate (runMigrator run) Up AllMigrations `shouldReturn` Right ()
+        applied adapter `shouldReturn` Map.fromList [("a", Nothing), ("b", Nothing), ("c", Nothing)]
+        traverse (markerExists fixture db) ["a", "b", "c"] `shouldReturn` [False, False, True]
+        again <- recordRow adapter (markerRow "a" Nothing)
         again `shouldSatisfy` isLeft
+        committing adapter (\tx -> removeApplied adapter tx "a") `shouldReturn` Right ()
+        applied adapter `shouldReturn` Map.fromList [("b", Nothing), ("c", Nothing)]
 
 -- | A migrator over an adapter, and the events that its runs report, in
 -- the order of reporting.
@@ -462,12 +464,6 @@ isUpgradeFromVersion0 _ = False
 isAdapterFailureOf :: Text -> Either (RunError Text Text ae) () -> Bool
 isAdapterFailureOf identifier (Left (MigrationFailed failed Up (Left _))) = failed == identifier
 isAdapterFailureOf _ _ = False
-
--- | Returns whether the run failed with the adapter's error outside any
--- migration.
-isAdapterFailedRun :: Either (RunError Text Text ae) () -> Bool
-isAdapterFailedRun (Left (AdapterFailed _)) = True
-isAdapterFailedRun _ = False
 
 -- | How long the lock tests wait for a thread, in microseconds.
 lockWait :: Int

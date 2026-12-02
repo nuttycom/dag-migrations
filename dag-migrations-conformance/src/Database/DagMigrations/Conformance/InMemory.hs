@@ -17,8 +17,6 @@ where
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Exception (Exception, throwIO, try)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
-import Data.List.NonEmpty (NonEmpty)
-import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -72,9 +70,6 @@ data InMemoryError
     MarkerExists Text
   | -- | 'dropMarker' found no marker with this name.
     NoMarker Text
-  | -- | A version 0 table holds these identifiers more than once, so the
-    -- adapter cannot upgrade it.
-    DuplicateLegacyRows (NonEmpty Text)
   | -- | 'recordApplied' found a row for this identifier.
     RowExists Text
   | -- | 'removeApplied' found no row for this identifier.
@@ -160,20 +155,16 @@ appliedRows (Version0 identifiers) = Map.fromList [(i, Nothing) | i <- identifie
 appliedRows (Version1 rows) = rows
 
 -- | Creates the current table, upgrades a version 0 table, or does nothing.
--- A version 0 table with repeated identifiers stays as it is.
+-- The upgrade keeps one row for an identifier that a version 0 table holds
+-- in several rows.
 bootstrapState :: DatabaseState -> (DatabaseState, Either InMemoryError BootstrapOutcome)
 bootstrapState state = case stateTable state of
   NoTable -> (state {stateTable = Version1 Map.empty}, Right (Created (TrackingVersion 1)))
   Version1 _ -> (state, Right AlreadyCurrent)
-  Version0 identifiers -> case NonEmpty.nonEmpty (repeated identifiers) of
-    Just duplicates -> (state, Left (DuplicateLegacyRows duplicates))
-    Nothing ->
-      ( state {stateTable = Version1 (appliedRows (Version0 identifiers))},
-        Right (Upgraded (TrackingVersion 0) (TrackingVersion 1))
-      )
-  where
-    repeated identifiers =
-      Map.keys (Map.filter (> 1) (Map.fromListWith (+) [(i, 1 :: Int) | i <- identifiers]))
+  Version0 identifiers ->
+    ( state {stateTable = Version1 (appliedRows (Version0 identifiers))},
+      Right (Upgraded (TrackingVersion 0) (TrackingVersion 1))
+    )
 
 -- | Applies a change to the rows of the current table in the transaction's
 -- working copy. Writes nothing when the change fails, or when the table is

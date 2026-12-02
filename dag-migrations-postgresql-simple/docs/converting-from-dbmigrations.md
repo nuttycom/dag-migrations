@@ -415,7 +415,8 @@ backup onto a server that the agent may use. For each copy:
      either fails;
    - in one transaction, it upgrades the table `installed_migrations`: it
      deletes the row `root`, which `dbmigrations` writes for its own setup,
-     makes `migration_id` `NOT NULL`, adds the columns `applied_at`,
+     keeps one row for each identifier that the table holds in several
+     rows, makes `migration_id` `NOT NULL`, adds the columns `applied_at`,
      `description` and `fingerprint`, adds a primary key on `migration_id`,
      and writes the comment `dag-migrations:1` on the table. `applied_at`
      and `description` stay null in the rows that `dbmigrations` wrote;
@@ -438,7 +439,6 @@ changes nothing:
 
 | Error | Cause |
 |---|---|
-| `DuplicateLegacyRows` | The table holds the same identifier in more than one row. |
 | `NullLegacyIdentifier` | The table holds a row without an identifier. |
 | `UnrecognizedComment` | Someone wrote a comment on the table. |
 | `UnrecognizedTrackingTable` | The table has no comment, and its columns differ from the one column `migration_id text`. |

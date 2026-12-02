@@ -13,7 +13,6 @@ import Data.Either (isLeft)
 import Data.Foldable (for_)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Int (Int64)
-import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Void (Void, absurd)
@@ -87,13 +86,14 @@ spec server = describe "the PostgreSQL adapter" $ do
         columnsOf connection "installed_migrations" `shouldReturn` version1Columns
         commentOf connection "installed_migrations" `shouldReturn` Just "dag-migrations:1"
 
-    it "names the repeated identifiers of a version 0 table, and leaves the table as it was" $
+    it "upgrades a version 0 table that holds identifiers in several rows, and keeps one row for each identifier" $
       onDatabase server defaultAdapterSettings $ \_ connection adapter -> do
-        seedVersion0Table connection [Just "root", Just "a", Just "b", Just "a", Just "root"]
-        bootstrap adapter `shouldReturn` Left (DuplicateLegacyRows ("a" :| ["root"]))
-        legacyRows connection `shouldReturn` [Just "a", Just "a", Just "b", Just "root", Just "root"]
-        columnsOf connection "installed_migrations" `shouldReturn` [("migration_id", "text")]
-        commentOf connection "installed_migrations" `shouldReturn` Nothing
+        seedVersion0Table connection [Just "root", Just "a", Just "b", Just "a", Just "root", Just "a"]
+        bootstrap adapter `shouldReturn` Right (Upgraded (TrackingVersion 0) (TrackingVersion 1))
+        query_ connection "SELECT migration_id, applied_at IS NULL, description IS NULL, fingerprint IS NULL FROM installed_migrations ORDER BY migration_id"
+          `shouldReturn` [("a" :: Text, True, True, True), ("b", True, True, True)]
+        columnsOf connection "installed_migrations" `shouldReturn` version1Columns
+        commentOf connection "installed_migrations" `shouldReturn` Just "dag-migrations:1"
 
     it "rolls back a version 0 upgrade that fails, and leaves the table as it was" $
       onDatabase server defaultAdapterSettings $ \_ connection adapter -> do
