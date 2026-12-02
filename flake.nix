@@ -37,6 +37,7 @@
           ];
           nativeBuildInputs = [
             pkgs.cabal-install
+            pkgs.postgresql
             pkgs.ormolu
             hspkgs.haskell-language-server
           ];

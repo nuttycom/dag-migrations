@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Runs a command against a temporary PostgreSQL server.
+#
+# Usage: scripts/with-test-postgres COMMAND [ARGUMENT...]
+#
+# The script creates a database cluster in a new private directory (mode
+# 0700) under TMPDIR, or under /tmp when TMPDIR is unset, relative, longer
+# than 60 bytes, or contains a character other than a letter, a digit, or
+# one of "/._-". It starts a server that listens only on a Unix socket in that
+# directory and trusts every connection over it, and runs the command with
+# DAG_MIGRATIONS_TEST_DATABASE set to a libpq connection string for the
+# server, "host=DIRECTORY user=postgres". The string names no database; a
+# test adds "dbname=...".
+#
+# When the command exits, or a signal other than SIGKILL ends the script,
+# the script stops the server and removes the directory. It exits with the
+# command's status, with 2 when it is given no command, and with 1 when
+# the server cannot start, after it prints initdb's or the server's log to
+# standard error.
+#
+# Preconditions: initdb, pg_ctl and postgres are on the PATH, and the
+# script does not run as root, because initdb refuses to.
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: $0 COMMAND [ARGUMENT...]" >&2
+  exit 2
+fi
+
+# The kernel limits a Unix socket path to 107 bytes on Linux and 103 on
+# macOS, so the script uses /tmp for a TMPDIR whose path would not fit, or
+# whose characters the server's options and the connection string would
+# need to quote.
+base="${TMPDIR:-/tmp}"
+case "$base" in
+  /*) ;;
+  *) base=/tmp ;;
+esac
+case "$base" in
+  *[!A-Za-z0-9/._-]*) base=/tmp ;;
+esac
+if [ "${#base}" -gt 60 ]; then
+  base=/tmp
+fi
+directory="$(mktemp -d "$base/dag-migrations-pg.XXXXXX")"
+
+stop() {
+  pg_ctl --pgdata="$directory/data" --mode=immediate stop >/dev/null 2>&1 || true
+  rm -rf "$directory" || echo "with-test-postgres: could not remove $directory" >&2
+}
+trap stop EXIT
+
+initdb --pgdata="$directory/data" --username=postgres --auth=trust \
+  --encoding=UTF8 --no-locale >"$directory/initdb.log" 2>&1 ||
+  { cat "$directory/initdb.log" >&2; exit 1; }
+pg_ctl --pgdata="$directory/data" --log="$directory/server.log" --wait \
+  --options="-c listen_addresses='' -k $directory -c fsync=off" start >/dev/null ||
+  { cat "$directory/server.log" >&2; exit 1; }
+
+export DAG_MIGRATIONS_TEST_DATABASE="host=$directory user=postgres"
+status=0
+"$@" || status=$?
+exit "$status"
