@@ -6,7 +6,10 @@ description:
   An adapter that runs dag-migrations against PostgreSQL through
   postgresql-simple. It keeps the tracking table installed_migrations,
   upgrades the table of dbmigrations in place, and holds an advisory lock
-  for the length of a run.
+  for the length of a run. The package includes the guide
+  <https://github.com/nuttycom/dag-migrations/blob/canon/dag-migrations-postgresql-simple/docs/converting-from-dbmigrations.md docs/converting-from-dbmigrations.md>,
+  with the steps by which a project moves from dbmigrations. The adapter
+  needs PostgreSQL 9.6 or later, and is tested on PostgreSQL 13 and later.
 
 category:        Database
 license:         MIT
@@ -16,7 +19,9 @@ maintainer:      Kris Nuttycombe <kris@nutty.land>
 homepage:        https://github.com/nuttycom/dag-migrations
 bug-reports:     https://github.com/nuttycom/dag-migrations/issues
 build-type:      Simple
-extra-doc-files: CHANGELOG.md
+extra-doc-files:
+  CHANGELOG.md
+  docs/converting-from-dbmigrations.md
 tested-with:     GHC ==9.6.* || ==9.8.* || ==9.10.* || ==9.12.*
 
 source-repository head

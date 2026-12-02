@@ -2,6 +2,14 @@
 -- 'postgresAdapter' to the runner of "Database.DagMigrations", and builds
 -- the capabilities of its migrations from 'transactionConnection' and
 -- 'executeSqlIn'.
+--
+-- The adapter needs PostgreSQL 9.6 or later; its tests run on PostgreSQL 13
+-- and later. It keeps the tracking table of
+-- @dbmigrations@, and upgrades it on the first run against a database that
+-- holds that table. The guide
+-- <https://github.com/nuttycom/dag-migrations/blob/canon/dag-migrations-postgresql-simple/docs/converting-from-dbmigrations.md Converting from dbmigrations>
+-- has the steps by which a project moves its migrations and its databases
+-- from @dbmigrations@.
 module Database.DagMigrations.PostgreSQL.Simple
   ( -- * The adapter
     AdapterSettings (..),
